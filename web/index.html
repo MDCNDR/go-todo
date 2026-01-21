@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>TODO</title>
+    <style>
+        body { font-family: system-ui, Arial, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 12px; }
+        h1 { margin: 0 0 12px; }
+        .row { display: flex; gap: 8px; }
+        input { flex: 1; padding: 10px; font-size: 16px; }
+        button { padding: 10px 12px; font-size: 14px; cursor: pointer; }
+        ul { list-style: none; padding: 0; }
+        li { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid #ddd; border-radius: 10px; margin: 8px 0; }
+        .id { width: 36px; color: #666; }
+        .text { flex: 1; }
+        .done { text-decoration: line-through; color: #777; }
+        .msg { color: #b00; margin-top: 10px; min-height: 18px; }
+        .small { color: #666; font-size: 13px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+<h1>TODO</h1>
+
+<div class="row">
+    <input id="text" placeholder="Новая задача..." />
+    <button id="add">Добавить</button>
+</div>
+<div class="msg" id="msg"></div>
+
+<ul id="list"></ul>
+
+<div class="small">
+    API: <code>GET /tasks</code>, <code>POST /tasks</code>, <code>PATCH /tasks/{id}/done</code>, <code>DELETE /tasks/{id}</code>
+</div>
+
+<script>
+    const listEl = document.getElementById('list');
+    const msgEl  = document.getElementById('msg');
+    const textEl = document.getElementById('text');
+    const addBtn = document.getElementById('add');
+
+    function showMsg(s) { msgEl.textContent = s || ''; }
+
+    async function api(path, options) {
+        const res = await fetch(path, options);
+        if (res.status === 204) return null;
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+            const err = data && data.error ? data.error : ('HTTP ' + res.status);
+            throw new Error(err);
+        }
+        return data;
+    }
+
+    function render(tasks) {
+        listEl.innerHTML = '';
+        for (const t of tasks) {
+            const li = document.createElement('li');
+
+            const id = document.createElement('div');
+            id.className = 'id';
+            id.textContent = t.id;
+
+            const text = document.createElement('div');
+            text.className = 'text' + (t.done ? ' done' : '');
+            text.textContent = t.text;
+
+            const doneBtn = document.createElement('button');
+            doneBtn.textContent = 'Done';
+            doneBtn.disabled = !!t.done;
+            doneBtn.onclick = async () => {
+                try {
+                    showMsg('');
+                    await api(`/tasks/${t.id}/done`, { method: 'PATCH' });
+                    await load();
+                } catch (e) { showMsg(e.message); }
+            };
+
+            const rmBtn = document.createElement('button');
+            rmBtn.textContent = 'Удалить';
+            rmBtn.onclick = async () => {
+                try {
+                    showMsg('');
+                    await api(`/tasks/${t.id}`, { method: 'DELETE' });
+                    await load();
+                } catch (e) { showMsg(e.message); }
+            };
+
+            li.appendChild(id);
+            li.appendChild(text);
+            li.appendChild(doneBtn);
+            li.appendChild(rmBtn);
+            listEl.appendChild(li);
+        }
+    }
+
+    async function load() {
+        try {
+            showMsg('');
+            const tasks = await api('/tasks');
+            render(tasks);
+        } catch (e) {
+            showMsg(e.message);
+        }
+    }
+
+    addBtn.onclick = async () => {
+        const text = textEl.value.trim();
+        if (!text) return;
+
+        try {
+            showMsg('');
+            await api('/tasks', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json; charset=utf-8' },
+                body: JSON.stringify({ text })
+            });
+            textEl.value = '';
+            await load();
+        } catch (e) {
+            showMsg(e.message);
+        }
+    };
+
+    textEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') addBtn.click();
+    });
+
+    load();
+</script>
+</body>
+</html>
